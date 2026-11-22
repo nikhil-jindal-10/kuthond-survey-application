@@ -110,7 +110,7 @@
     const day = Math.min(Number(report.slice(8, 10)), daysIn(masterMonth));
     return {
       key: [state.activeMasterStore, state.masterCount, meta.base_id || "", meta.updates_seq || 0,
-        meta.master_file_id || "", meta.report_date || "", "v20.14"].join("|"),
+        meta.master_file_id || "", meta.report_date || "", meta.imported_at || "", meta.updates_for || "", "v20.28"].join("|"),
       report: report,
       billingMonth: billingMonth,
       monthStart: billingMonth + "-01",

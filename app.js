@@ -3230,6 +3230,86 @@ let dlBusy = false;
 /* ---------- reading the master ---------- */
 
 /* Reads the active master in batches of 5000 (keeps the screen responsive). */
+/*
+ * v20.28: what is really inside the Master Data on this phone, for both copies
+ * (active and spare): to compare a phone that shows wrong figures with a
+ * correct one. Read only; nothing is changed or sent.
+ */
+async function masterDiagnosis() {
+  const out = [];
+  const meta = getLocalMasterMeta() || {};
+  let savedActive = "";
+  try {
+    savedActive = await new Promise(res => {
+      const r = state.masterDb.transaction("masterMeta", "readonly").objectStore("masterMeta").get("active");
+      r.onsuccess = () => res(r.result ? r.result.store : "(none)");
+      r.onerror = () => res("(error)");
+    });
+  } catch (e) { savedActive = "(error)"; }
+  out.push("App " + (typeof APP_VERSION !== "undefined" ? APP_VERSION : "") + " · " + new Date().toLocaleString("en-IN"));
+  out.push("File: " + (meta.file_name || "") + " · id " + (meta.master_file_id || "") + " · base " + (meta.base_id || ""));
+  out.push("Loaded: " + (meta.imported_at || "") + " · consumers then: " + (meta.consumer_count || ""));
+  out.push("Updates: " + (meta.updates_seq || 0) + " for copy " + (meta.updates_for || "(not marked)") + " · report " + (meta.report_date || ""));
+  out.push("Copy in use: " + state.activeMasterStore + " · saved as in use: " + savedActive + " · counted at start: " + state.masterCount);
+  const month = String(parseMasterDate(meta.report_date) || "").slice(0, 7);
+  for (const store of ["masterConsumers", "masterConsumersPending"]) {
+    let n = 0, npl = 0, paidMonth = 0, maxPay = "";
+    const status = {}, subs = {};
+    let lastKey = null;
+    while (true) {
+      const batch = await new Promise((resolve, reject) => {
+        const s = state.masterDb.transaction(store, "readonly").objectStore(store);
+        const req = s.getAll(lastKey === null ? null : IDBKeyRange.lowerBound(lastKey, true), 5000);
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+      if (!batch.length) break;
+      for (const c of batch) {
+        n++;
+        if (String(c.NPL_TYPE || "").trim()) npl++;
+        const st = String(c.CONNECTION_STATUS || "(blank)").trim() || "(blank)";
+        status[st] = (status[st] || 0) + 1;
+        const sb = String(c.SUBSTATION || "(blank)").trim() || "(blank)";
+        subs[sb] = (subs[sb] || 0) + 1;
+        const pay = parseMasterDate(c.LAST_PAY_DATE) || "";
+        if (pay > maxPay) maxPay = pay;
+        if (month && pay.slice(0, 7) === month) paidMonth++;
+      }
+      lastKey = batch[batch.length - 1].ACCT_ID;
+      await new Promise(r => setTimeout(r, 0));
+      if (batch.length < 5000) break;
+    }
+    const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => k + " " + v).join(", ");
+    out.push("");
+    out.push("[" + store + (store === state.activeMasterStore ? " - IN USE" : "") + "] consumers " + n);
+    if (n) {
+      out.push("  office list tagged: " + npl + " · paid in " + (month || "this month") + ": " + paidMonth + " · latest payment: " + maxPay);
+      out.push("  status: " + top(status));
+      out.push("  substations: " + top(subs));
+    }
+  }
+  return out.join("\n");
+}
+
+if ($("masterDiagBtn")) {
+  $("masterDiagBtn").addEventListener("click", async () => {
+    const box = $("masterDiagBox");
+    box.classList.remove("hidden");
+    box.textContent = "Reading the Master Data on this phone… (about a minute)";
+    try {
+      const text = await masterDiagnosis();
+      box.textContent = text;
+      $("masterDiagShareBtn").classList.remove("hidden");
+      $("masterDiagShareBtn").onclick = () => {
+        if (navigator.share) navigator.share({ text: text }).catch(() => {});
+        else window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+      };
+    } catch (e) {
+      box.textContent = "Could not read: " + ((e && e.message) || e);
+    }
+  });
+}
+
 async function forEachMasterBatch(onBatch) {
   let lastKey = null;
   while (true) {
@@ -5083,7 +5163,10 @@ async function ensureMasterData() {
       state.activeMasterStore = other;
       await saveMasterMeta(Object.assign({}, getLocalMasterMeta() || {}, {
         master_file_id: "recovered",
-        consumer_count: otherCount
+        consumer_count: otherCount,
+        imported_at: "recovered " + new Date().toISOString(),      /* v20.28: its own copy, */
+        updates_seq: 0,                                            /* so all daily updates load again */
+        updates_for: ""
       }));
       count = otherCount;
     }
@@ -6052,6 +6135,14 @@ async function activateMasterStore(
 
   state.masterReady =
     state.masterCount > 0;
+
+  /* v20.28: the old copy is not needed any more: emptying it frees the phone's
+     space (one copy is about half the app's storage) and a half-finished or old
+     copy can never be taken into use again. */
+  if (state.masterReady) {
+    const spare = storeName === "masterConsumers" ? "masterConsumersPending" : "masterConsumers";
+    clearMasterConsumers(spare).catch(e => console.warn("Old master copy not emptied", e));
+  }
 
 }
 
