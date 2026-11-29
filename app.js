@@ -2317,7 +2317,9 @@ function startVideoRecording() {
 
 
 
-  recorder.start(1000);
+  /* v20.29: one piece. Recorded in 1-second pieces, the file has no length in its
+     header, and many phone players and WhatsApp show / play only 1 second. */
+  recorder.start();
   videoRecorder.startedAt = Date.now();
   videoRecorder.elapsedMs = 0;
   videoRecorder.segmentStart = Date.now();
@@ -3035,6 +3037,7 @@ function buildActivityShareText(record) {
     record.meter_status ? "Meter: " + record.meter_status : "",
     record.current_reading ? "Site Reading: " + record.current_reading : "",
     record.house_condition ? "House Condition: " + record.house_condition : "",
+    record.nature_of_supply ? "Nature of Supply: " + record.nature_of_supply : "",      /* v20.29 */
     record.remarks ? "Remark: " + record.remarks : "",
     lat && lng ? "Location: https://maps.google.com/?q=" + lat + "," + lng : "",
     "Date: " + shareDateText(record.created_at),
@@ -7737,6 +7740,7 @@ function renderActivityCorrectionForm(record){
     fields+=`<label for="activityCorrMobile">Mobile Number</label><input id="activityCorrMobile" inputmode="numeric" maxlength="10" value="${escapeHtml(record.mobile_number||"")}">`;
     fields+=`<div class="check-row"><label><input id="activityCorrMobileRefused" type="checkbox"${String(record.mobile_refused||"").toUpperCase()==="YES"?" checked":""}>Consumer refused to give mobile number</label></div>`;
     fields+=activityCorrectionSelect("activityCorrHouse","House Condition",record.house_condition,["kutcha house","Pucca normal house","Pucca Good house","Luxury (Rich) house"]);
+    fields+=activityCorrectionSelect("activityCorrNature","Nature of Supply",record.nature_of_supply,["DOMESTIC", "COMMERCIAL", "TEMPORARY", "INDUSTRIAL", "PRIVATE_SCHOOL", "GOVERNMENT"]);      /* v20.29 */
     fields+=`<label for="activityCorrRemarks">Remark</label><textarea id="activityCorrRemarks" rows="3">${escapeHtml(record.remarks||"")}</textarea>`;
   } else if(type==="RECHECK"){
     fields+=activityCorrectionSelect("activityCorrStatus","Present Status",record.present_status,["STILL DISCONNECTED","FOUND CONNECTED","HOUSE LOCKED","PAYMENT MADE"]);
@@ -7798,6 +7802,7 @@ function prepareActivityCorrectionSave(original){
     corrected.current_reading=$("activityCorrReading").value.trim();
     corrected.mobile_number=$("activityCorrMobile").value.replace(/\D/g,"");
     corrected.house_condition=$("activityCorrHouse").value;
+    if($("activityCorrNature")) corrected.nature_of_supply=$("activityCorrNature").value;      /* v20.29 */
     corrected.remarks=$("activityCorrRemarks").value.trim();
     if(!corrected.disconnection_status) return setStatus("activityCorrectionStatus","Select disconnection status.","error");
     if(corrected.disconnection_status==="PAID" && !corrected.payment_mode) return setStatus("activityCorrectionStatus","Select payment mode.","error");
@@ -7892,7 +7897,7 @@ function prepareActivityCorrectionSave(original){
     ["Consumer",corrected.consumer_name||""],
     ["Total Outstanding",corrected.outstanding||"—"]
   ];
-  if(type==="DISCONNECTION") items.push(["Disconnection Status",corrected.disconnection_status], ["Payment Mode",corrected.payment_mode||"—"], ["Amount Paid",corrected.paid_amount ? "₹"+corrected.paid_amount : "—"], ["Committed Payment Date",corrected.committed_payment_date||"—"], ["Meter Status",corrected.meter_status], ["Site Reading",corrected.current_reading||"—"], ["Mobile",corrected.mobile_refused==="YES" ? "Not provided - Consumer Refused" : (corrected.mobile_number||"—")], ["House Condition",corrected.house_condition], ["Remark",corrected.remarks||"—"]);
+  if(type==="DISCONNECTION") items.push(["Disconnection Status",corrected.disconnection_status], ["Payment Mode",corrected.payment_mode||"—"], ["Amount Paid",corrected.paid_amount ? "₹"+corrected.paid_amount : "—"], ["Committed Payment Date",corrected.committed_payment_date||"—"], ["Meter Status",corrected.meter_status], ["Site Reading",corrected.current_reading||"—"], ["Mobile",corrected.mobile_refused==="YES" ? "Not provided - Consumer Refused" : (corrected.mobile_number||"—")], ["House Condition",corrected.house_condition], ["Nature of Supply",corrected.nature_of_supply||"—"], ["Remark",corrected.remarks||"—"]);
   else if(type==="RECHECK") items.push(["Present Status",corrected.present_status], ["Payment Mode",corrected.payment_mode||"—"], ["Current Meter Status",corrected.meter_status||"—"], ["Site Reading",corrected.current_reading||"—"], ["Mobile",corrected.mobile_number||"—"], ["Remark",corrected.remarks||"—"]);
   else if(type==="PHONE_CALLING") items.push(["Mobile",corrected.mobile_number], ["Call Response",corrected.call_response], ["Committed Payment Date",corrected.committed_payment_date||"—"], ["Remark",corrected.remarks||"—"]);
 
@@ -8481,7 +8486,7 @@ function saveRecheckLocal(record){
 }
 
 function resetDisconnectionForm(){
-  ["disconnectAccountId","disconnectStatus","disconnectPaymentMode","disconnectCommitDate","disconnectMeterStatus","disconnectReading","disconnectMobile","disconnectHouseCondition","disconnectRemarks"].forEach(id=>{const el=$(id); if(!el)return; if(el.tagName==="SELECT")el.value=""; else el.value="";});
+  ["disconnectAccountId","disconnectStatus","disconnectPaymentMode","disconnectCommitDate","disconnectMeterStatus","disconnectReading","disconnectMobile","disconnectHouseCondition","disconnectNatureOfSupply","disconnectRemarks"].forEach(id=>{const el=$(id); if(!el)return; if(el.tagName==="SELECT")el.value=""; else el.value="";});
   $("disconnectPaymentModeWrap").classList.add("hidden");
   $("disconnectCommitDateWrap").classList.add("hidden");
   /* v20.11 */
@@ -8742,6 +8747,8 @@ function prepareDisconnectionSave(){
   if(!houseLock && !mobileRefused && !/^\d{10}$/.test(mobile)) return setStatus("disconnectSaveStatus",
     status==="DISCONNECTED" ? "Enter a valid 10 digit mobile number, or tick Consumer Refused." : "Enter a valid 10 digit mobile number.","error");
   if(!house) return setStatus("disconnectSaveStatus","Select house condition.","error");
+  const natureOfSupply=$("disconnectNatureOfSupply") ? $("disconnectNatureOfSupply").value : "";      /* v20.29 */
+  if($("disconnectNatureOfSupply") && !natureOfSupply) return setStatus("disconnectSaveStatus","Select Nature of Supply.","error");
   const videoProblem=checkActivityVideo("DISCONNECTION",c,isVideoRequired("DISCONNECTION",status));
 
   if(videoProblem) return setStatus("disconnectSaveStatus",videoProblem,"error");
@@ -8759,6 +8766,7 @@ function prepareDisconnectionSave(){
     disconnection_status:status,payment_mode:paymentMode,committed_payment_date:commitDate,
     outstanding:getConsumerOutstanding(c),
     meter_status:meter,current_reading:reading,mobile_number:mobile,house_condition:house,remarks,
+    nature_of_supply:natureOfSupply,                                      /* v20.29 */
     paid_amount:status==="PAID" ? paidAmountText : "",
     mobile_refused:mobileRefused ? "YES" : "NO",
     office_list:officeListName(c),
@@ -8772,7 +8780,7 @@ function prepareDisconnectionSave(){
     ["Account ID",record.account_id],["Consumer",record.consumer_name],["Disconnection Status",record.disconnection_status],
     ["Payment Mode",record.payment_mode||"—"],["Amount Paid",record.paid_amount ? "₹"+record.paid_amount : "—"],
     ["Committed Payment Date",record.committed_payment_date||"—"],["Meter Status",record.meter_status],
-    ["Site Reading",record.current_reading||"—"],["Mobile",mobileRefused ? "Not provided - Consumer Refused" : (record.mobile_number||"—")],["House Condition",record.house_condition],["Remark",record.remarks||"—"],
+    ["Site Reading",record.current_reading||"—"],["Mobile",mobileRefused ? "Not provided - Consumer Refused" : (record.mobile_number||"—")],["House Condition",record.house_condition],["Nature of Supply",record.nature_of_supply||"—"],["Remark",record.remarks||"—"],
     ["Video",video?videoSummary(video):"Not required"]
   ],async()=>{
     if(video) downloadActivityVideo(video);
