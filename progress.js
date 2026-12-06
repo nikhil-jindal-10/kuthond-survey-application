@@ -192,7 +192,8 @@
     if (f.npl) {
       const listPay = parseMasterDate(c.NPL_PAY_DATE);
       /* paid after the list: never paid = any payment; long unpaid = a payment after the list's last payment */
-      f.nplPaid = !!f.pay && f.pay >= "1950-01-01" && (f.npl === "NEVER PAID" || !listPay || f.pay > listPay);
+      f.nplPaid = !!f.pay && f.pay >= (typeof NPL_PAID_FROM !== "undefined" ? NPL_PAID_FROM : "2026-01-01") &&      /* v20.31 */
+        (f.npl === "NEVER PAID" || !listPay || f.pay > listPay);
       f.nplAmt = f.nplPaid ? (f.payInMonth ? (f.thisMonth || f.payAmt) : f.payAmt) : 0;
       f.nplOut = num(c.NPL_OUTSTANDING);
       f.nplDate = parseMasterDate(c.NPL_LIST_DATE) || "";

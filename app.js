@@ -3733,11 +3733,13 @@ function nplTypeOf(c) {
   const t = String((c && c.NPL_TYPE) || "").trim().toUpperCase();
   return t === "NEVER PAID" || t === "LONG UNPAID" ? t : "";
 }
-/* paid after the list: never paid = any payment; long unpaid = a payment after the list's last payment */
+/* paid after the list: never paid = any payment; long unpaid = a payment after the list's last payment.
+   v20.31: only a payment dated 1 Jan 2026 or later counts as paid. */
+const NPL_PAID_FROM = "2026-01-01";
 function nplPaidSince(c) {
   const t = nplTypeOf(c);
   const pay = parseMasterDate(c.LAST_PAY_DATE);
-  if (!t || !pay || pay < "1950-01-01") return false;
+  if (!t || !pay || pay < NPL_PAID_FROM) return false;
   if (t === "NEVER PAID") return true;
   const listPay = parseMasterDate(c.NPL_PAY_DATE);
   return !listPay || pay > listPay;
