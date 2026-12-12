@@ -610,9 +610,8 @@
         const st = nplStatus(x);
         const addTo = t => {
           t.n++; t.listOut += x.listOut;
-          if (x.paid) { t.paid++; t.amt += x.amt; } else { t.notPaid++; t.notPaidOut += Math.max(x.out, 0); }
-          if (isDisconnectedStatus(st)) t.disc++;
-          if (isTimeGiven(st)) t.tg++;
+          if (x.paid) { t.paid++; t.amt += x.amt; } else { t.notPaid++; t.notPaidOut += Math.max(x.out, 0); }          if (!x.paid && isDisconnectedStatus(st)) t.disc++;      /* v20.32: only not paid yet */
+          if (!x.paid && isTimeGiven(st)) t.tg++;
         };
         addTo(total);
         const k = x.u[levelIdx];
@@ -627,7 +626,7 @@
       const rows = dlSortValues(Array.from(byUnit.keys())).map(k =>
         [escapeHtml(label(k))].concat(row(byUnit.get(k), { lvl: levelIdx, unit: k })));
       html += note(name + ":") + table([LEVEL_LABEL[sel.level], "On list", "List outstanding", "Paid", "Amount paid", "Paid %",
-        "Disconnected", "Time given", "Not paid yet", "Outstanding now"], rows, ["Total"].concat(row(total, {})));
+        "Disconnected, not paid", "Time given, not paid", "Not paid yet", "Outstanding now"], rows, ["Total"].concat(row(total, {})));
 
       /* v20.13: the same list by year of connection (DOC) and by outstanding now */
       const ofType = list.filter(x => x.type === type);
@@ -647,8 +646,8 @@
       html += bandTable(NPL_DOC_BANDS, "docBand", "connection year (DOC)") + bandTable(NPL_AMT_BANDS, "amtBand", "outstanding now");
     });
     const d = Array.from(dates).sort().pop();
-    html += note("Office list" + (d ? " of " + formatListDate(d) : "") + " (all connection statuses). Paid = a payment after the list " +
-      "(never paid: any payment). Disconnected / Time given = latest disconnection visit (refreshed when Progress opens; REFRESH in Disconnection drive for the very latest).");
+    html += note("Office list" + (d ? " of " + formatListDate(d) : "") + " (all connection statuses). Paid = a payment from 1 Jan 2026 and after the list " +
+      "(never paid: any such payment). Disconnected / Time given = latest disconnection visit, only consumers not paid yet (refreshed when Progress opens; REFRESH in Disconnection drive for the very latest).");
     return html;
   }
 
@@ -1111,8 +1110,8 @@
         const st = nplVisits[f.acct] ? nplVisits[f.acct].status : "";
         if (q.st === "paid") return f.nplPaid;
         if (q.st === "notPaid") return !f.nplPaid;
-        if (q.st === "disc") return isDisconnectedStatus(st);
-        if (q.st === "tg") return isTimeGiven(st);
+        if (q.st === "disc") return !f.nplPaid && isDisconnectedStatus(st);      /* v20.32 */
+        if (q.st === "tg") return !f.nplPaid && isTimeGiven(st);
         return true;
       }
     }
