@@ -6336,7 +6336,7 @@ function masterNoticeBrief(text, kind, ms) {
 
 /* Turns the download / loading progress into the notice (called from updateMasterSetupUI). */
 function masterNoticeProgress(status, message) {
-  if (status === "ready" || status === "error") { masterNotice(""); masterLoadTimer.started = 0; return; }
+  if (status === "ready" || status === "error") { masterNotice(""); masterLoadTimer.started = 0; refreshDataUpTo(); return; }   /* v20.34 */
   if (status !== "loading") return;
   const m = String(message || "").match(/^Importing Master Data… (\d+)%/);
   if (!m) return;
@@ -13772,6 +13772,7 @@ async function syncMasterUpdates(force, fromButton) {
     refreshDataUpTo();
   } finally {
     masterSyncRunning = false;
+    refreshDataUpTo();                 /* v20.34: the label came back only after a real update */
   }
 }
 
@@ -13782,6 +13783,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") setTimeout(() => syncMasterUpdates(false), 6000);
 });
 if (getLocalMasterMeta()) masterSyncLine(updatesSummaryText(getLocalMasterMeta()));
+[1500, 4000, 9000].forEach(ms => setTimeout(refreshDataUpTo, ms));     /* v20.34 */
 
 /* =========================================================
  * v19.0 PROGRESS TAB
